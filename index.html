@@ -1,0 +1,819 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>구미호 퍼즐</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap">
+<style>
+/* Layout: a phone-shaped screen drawn on background_long.png — level between the fox ears, the game inside the cream panel, tools on the hill */
+/* Single light look on purpose: a soft picture-book world built from the character sheet's white, lavender, pink and cream */
+:root{
+  color-scheme:light;
+  --paper:#FFF7EA; --paper-2:#FCEBD3; --card:#FFFFFF; --ink:#4A3F52; --muted:#8B7F94;
+  --lav:#B9AEEA; --lav-soft:#ECE8FB; --pink:#F28AA5; --pink-soft:#FBE0E8; --gold:#F2B544;
+  --bad:#E0566B; --outside:#EDE5F8;
+  --font-display:"Jua","Gowun Dodum",system-ui,"Malgun Gothic",sans-serif;
+  --font-body:"Gowun Dodum",system-ui,-apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{background:var(--outside); margin:0; overflow:hidden}
+body{
+  color:var(--ink); font-family:var(--font-body); padding:0;
+  -webkit-tap-highlight-color:transparent;
+  user-select:none; -webkit-user-select:none;
+}
+button{font-family:inherit; color:inherit}
+button:focus-visible{outline:3px solid var(--lav); outline-offset:2px}
+
+/* the frame: rows match the art — ears/clouds 14.2%, cream panel 74.3%, hill 11.5% */
+.app{
+  --h:calc(100vh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+  height:var(--h); width:min(100%, calc(var(--h) * .62)); margin:0 auto;
+  display:grid; grid-template-rows:14.2% 74.3% minmax(0,1fr);
+  background:var(--paper) url("gumiho_assets/background_long.png") center / 100% 100% no-repeat;
+  box-shadow:0 0 40px rgba(110,90,150,.18); overflow:hidden;
+}
+@supports (height:100svh){ .app{--h:calc(100svh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))} }
+
+/* top: menu on the left cloud, level between the ears, sound on the right cloud */
+.top{display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding:0 5% 2%; min-height:0}
+.top .round:last-child{justify-self:end}
+.round{width:42px; height:42px; border-radius:50%; border:0; background:rgba(255,255,255,.92); box-shadow:0 3px 0 rgba(185,174,234,.55), 0 4px 12px rgba(74,63,82,.10); display:grid; place-items:center; cursor:pointer}
+.round svg{width:22px; height:22px; fill:none; stroke:var(--ink); stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
+.level{display:flex; gap:18px; text-align:center; line-height:1; padding-top:12%}
+.level small{display:block; font-family:var(--font-display); color:var(--muted); font-size:.85rem; margin-bottom:2px}
+.level b{font-family:var(--font-display); font-weight:400; font-size:1.75rem; letter-spacing:.01em; font-variant-numeric:tabular-nums}
+.level .score b{color:#C0587A; display:inline-block}
+.level em{display:block; font-style:normal; font-size:.7rem; color:var(--muted); margin-top:2px; font-variant-numeric:tabular-nums}
+.level .score b.bump{animation:pop .35s cubic-bezier(.3,1.6,.5,1)}
+
+/* the cream panel */
+.panel{margin:0 7.2% 0 7.4%; padding:10px 8px 8px; display:flex; flex-direction:column; gap:8px; min-height:0; min-width:0}
+
+.hud{display:flex; align-items:center; justify-content:center; gap:8px; background:rgba(255,255,255,.9); border-radius:999px; padding:5px 14px; box-shadow:0 3px 0 rgba(185,174,234,.35)}
+.hud .face{width:38px; height:38px; flex:none; object-fit:contain; margin-block:-6px}
+.hud .face.bump{animation:pop .35s cubic-bezier(.3,1.6,.5,1)}
+.tails{display:flex; gap:0; align-items:flex-end; min-width:0}
+.tails img{width:min(22px, 6.2vw); height:26px; object-fit:contain; transition:opacity .3s, filter .3s}
+.tails img.lost{opacity:.22; filter:grayscale(1)}
+.tails img.drop{animation:drop .7s ease-in forwards}
+@keyframes drop{0%{transform:translateY(0) rotate(0)}30%{transform:translateY(-8px) rotate(-15deg)}70%{transform:translateY(16px) rotate(40deg); opacity:.1}100%{transform:none; opacity:.22; filter:grayscale(1)}}
+.hud .count{font-family:var(--font-display); font-size:1.05rem; min-width:2.4em; text-align:right; font-variant-numeric:tabular-nums}
+
+.rules{display:grid; grid-template-columns:repeat(3,1fr); gap:5px}
+.rule{background:rgba(255,255,255,.75); border-radius:10px; padding:5px; display:flex; align-items:center; gap:5px; font-size:.7rem; line-height:1.2; min-width:0}
+.rule span{white-space:nowrap}
+.rule i{flex:none; width:20px; height:20px; border-radius:6px; display:grid; place-items:center; background:var(--lav-soft); font-style:normal; font-family:var(--font-display); font-size:.75rem; color:var(--ink)}
+
+/* board */
+.board-wrap{position:relative; flex:1 1 auto; min-height:0; container-type:size; display:grid; place-items:center}
+.board{
+  display:grid; width:min(100cqw, 100cqh); height:min(100cqw, 100cqh); max-width:100%;
+  background:#fff; border:2px solid #fff; border-radius:18px; padding:4px; gap:3px;
+  box-shadow:0 4px 0 rgba(185,174,234,.45), 0 10px 28px rgba(110,90,150,.18);
+  touch-action:none;
+}
+.cell{
+  position:relative; border:0; margin:0; padding:0; min-width:0; min-height:0;
+  display:grid; place-items:center; cursor:pointer;
+  border:0; border-radius:5px;
+}
+.cell .x{width:42%; height:42%; opacity:.55}
+.cell .x path{stroke:var(--ink); stroke-width:3.2; stroke-linecap:round; fill:none}
+.cell .fox{width:94%; height:94%; object-fit:contain; animation:pop .35s cubic-bezier(.3,1.6,.5,1); pointer-events:none; -webkit-user-drag:none}
+@keyframes pop{0%{transform:scale(.2)}100%{transform:scale(1)}}
+/* correct answer: the face swaps to happy/excited and wiggles before settling */
+.cell .fox.cheer{animation:cheer 1s cubic-bezier(.3,1.4,.5,1)}
+@keyframes cheer{0%{transform:scale(.2)}22%{transform:scale(1.25) rotate(-10deg)}40%{transform:scale(1.1) rotate(9deg)}58%{transform:scale(1.15) rotate(-6deg) translateY(-8%)}76%{transform:scale(1.05) rotate(4deg)}100%{transform:none}}
+/* hint: a face peeks out of the right cell, then fades away */
+.cell .peek{position:absolute; inset:3%; width:94%; height:94%; object-fit:contain; pointer-events:none; z-index:2; animation:peek 1.7s ease-in-out forwards}
+@keyframes peek{0%{opacity:0; transform:scale(.3) translateY(30%)}18%{opacity:1; transform:scale(1.15)}30%{transform:scale(1)}40%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}60%{transform:rotate(0)}78%{opacity:1}100%{opacity:0; transform:scale(.6) translateY(-20%)}}
+/* floating +points / -points */
+.float{position:absolute; z-index:6; pointer-events:none; transform:translate(-50%,-50%); font-family:var(--font-display); font-size:1.35rem; color:#C0587A; text-shadow:0 2px 0 #fff, 0 0 6px #fff, 0 0 10px #fff; white-space:nowrap; animation:floatUp 1s ease-out forwards}
+.float.minus{color:var(--bad)}
+@keyframes floatUp{0%{opacity:0; margin-top:6px}15%{opacity:1}70%{opacity:1}100%{opacity:0; margin-top:-38px}}
+.cell.shake{animation:shake .45s}
+.cell.shake::after{content:""; position:absolute; inset:0; background:var(--bad); opacity:.45; animation:flash .6s forwards}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+@keyframes flash{to{opacity:0}}
+/* wrong answer: the board shudders side to side and settles */
+.board.quake{animation:quake .5s cubic-bezier(.36,.07,.19,.97)}
+@keyframes quake{0%,100%{transform:none}10%{transform:translate(-7px,1px) rotate(-.8deg)}20%{transform:translate(7px,-1px) rotate(.8deg)}30%{transform:translate(-6px,1px) rotate(-.6deg)}40%{transform:translate(6px,0) rotate(.6deg)}55%{transform:translate(-4px,0) rotate(-.3deg)}70%{transform:translate(3px,0)}85%{transform:translate(-1px,0)}}
+.cell.hintglow::before{content:""; position:absolute; inset:2px; border-radius:6px; box-shadow:0 0 0 3px var(--gold); animation:flash 1.6s forwards}
+
+.praise{position:absolute; left:50%; top:-6px; transform:translate(-50%,0); display:flex; align-items:center; gap:6px; pointer-events:none; z-index:5}
+.praise img{width:76px; height:76px; object-fit:contain; filter:drop-shadow(0 3px 4px rgba(74,63,82,.25))}
+.praise.oops b{color:var(--bad); box-shadow:0 3px 0 #F6D3D8, 0 6px 16px rgba(74,63,82,.15)}
+.praise b{font-family:var(--font-display); font-weight:400; font-size:1.7rem; color:var(--pink); background:var(--card); padding:6px 16px; border-radius:20px; box-shadow:0 3px 0 var(--pink-soft), 0 6px 16px rgba(74,63,82,.15); white-space:nowrap}
+.praise.show{animation:praise 1.25s ease-out forwards}
+@keyframes praise{0%{opacity:0; transform:translate(-50%,16px) scale(.7)}15%{opacity:1; transform:translate(-50%,0) scale(1.06)}25%{transform:translate(-50%,0) scale(1)}80%{opacity:1}100%{opacity:0; transform:translate(-50%,-14px)}}
+
+.help{text-align:center; color:var(--muted); font-size:.72rem; line-height:1.35; margin:0}
+
+/* tools: sit on the hill at the bottom of the art */
+.tools{display:flex; justify-content:center; align-items:center; gap:10px; padding:0 4% 2%; min-height:0}
+.tool{width:66px; display:flex; flex-direction:column; align-items:center; gap:2px; background:rgba(255,255,255,.95); border:0; border-radius:16px; padding:7px 0 6px; cursor:pointer; box-shadow:0 3px 0 rgba(185,174,234,.6), 0 6px 14px rgba(74,63,82,.10); font-size:.72rem; position:relative}
+.tool:active{transform:translateY(2px); box-shadow:0 1px 0 rgba(185,174,234,.6)}
+.tool:disabled{opacity:.5; cursor:default}
+.tool svg{width:24px; height:24px; fill:none; stroke:var(--ink); stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
+.tool.on{background:var(--lav-soft)}
+.tool .free{position:absolute; top:-8px; right:-6px; font-family:var(--font-display); font-size:.62rem; color:#fff; background:var(--lav); border-radius:8px; padding:1px 5px}
+
+/* overlays */
+.overlay{position:fixed; inset:0; z-index:20; display:grid; place-items:center; padding:max(16px, env(safe-area-inset-top,0px)) max(16px, env(safe-area-inset-right,0px)) max(16px, env(safe-area-inset-bottom,0px)) max(16px, env(safe-area-inset-left,0px)); background:rgba(44,34,56,.88); overflow:auto}
+.win{width:100%; max-width:420px; display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; color:#fff}
+.win h2{font-family:var(--font-display); font-weight:400; font-size:3rem; margin:0; color:var(--gold); text-shadow:0 3px 0 #C77B2A, 0 6px 14px rgba(0,0,0,.25); animation:pop .5s cubic-bezier(.3,1.6,.5,1)}
+/* result stage: one finished picture per tail count (gumiho_assets/result/result-N.png) */
+.stage{width:min(86vw, 360px); aspect-ratio:1; max-width:100%; position:relative}
+.stage::before{content:""; position:absolute; inset:6%; border-radius:50%; background:radial-gradient(circle, rgba(255,240,200,.75), rgba(255,240,200,0) 68%)}
+.stage img{position:relative; display:block; width:100%; height:100%; object-fit:contain; pointer-events:none; -webkit-user-drag:none; will-change:transform, opacity; animation:tada .8s .1s both cubic-bezier(.3,1.5,.5,1)}
+@keyframes tada{0%{opacity:0; transform:scale(.3) translateY(20%)}55%{opacity:1; transform:scale(1.08) rotate(-3deg)}75%{transform:scale(.97) rotate(2deg)}100%{transform:none}}
+
+.loading{display:flex; flex-direction:column; align-items:center; gap:10px; color:#fff; font-family:var(--font-display); font-size:1.2rem}
+.loading img{width:90px; animation:bob 1s infinite ease-in-out}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+.win p{margin:0; font-family:var(--font-display); font-size:1.25rem; color:#FFF2C8; text-wrap:balance}
+.win p.bonus{font-size:1.05rem; color:#FFD7E4}
+.stats{display:grid; grid-template-columns:repeat(4,1fr); gap:6px; width:100%; margin:6px 0}
+.stats div{display:flex; flex-direction:column; gap:2px}
+.stats span{font-size:.82rem; opacity:.85}
+.stats b{font-family:var(--font-display); font-weight:400; font-size:1.6rem; font-variant-numeric:tabular-nums}
+.next{width:100%; border:0; border-radius:22px; padding:16px; font-family:var(--font-display); font-size:1.5rem; color:#fff; background:linear-gradient(#FFB46B,#F79A4C); box-shadow:0 5px 0 #D9772E, 0 10px 20px rgba(0,0,0,.2); cursor:pointer}
+.next:active{transform:translateY(3px); box-shadow:0 2px 0 #D9772E}
+
+.menu{width:100%; max-width:360px; background:var(--card); border-radius:22px; padding:20px; display:flex; flex-direction:column; gap:10px; color:var(--ink)}
+.menu h3{font-family:var(--font-display); font-weight:400; font-size:1.5rem; margin:0 0 4px; text-align:center}
+.menu button.item{border:0; background:var(--lav-soft); border-radius:14px; padding:13px; font-size:1rem; cursor:pointer; text-align:left; display:flex; justify-content:space-between; align-items:center}
+.menu button.item b{font-family:var(--font-display); font-weight:400}
+.menu .close{background:var(--paper-2); text-align:center; justify-content:center}
+.menu .confirm{background:var(--pink-soft)}
+.menu p{margin:0; font-size:.85rem; color:var(--muted); line-height:1.5}
+
+@media (max-width:360px){ .rule{font-size:.64rem} .tool{width:58px} .level b{font-size:1.7rem} .tools{gap:6px} }
+@media (prefers-reduced-motion:reduce){ *{animation-duration:.01ms!important; animation-iteration-count:1!important} }
+</style>
+<meta name="theme-color" content="#EDE5F8">
+<meta name="description" content="색깔 구역마다 구미호 한 마리를 숨기는 광고 없는 퍼즐">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="구미호 퍼즐">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+/* standalone page: keep clear of the phone's status bar and home bar */
+:root{padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px); background:var(--outside)}
+html,body{overscroll-behavior:none; touch-action:manipulation}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <button type="button" class="round" id="menuBtn" aria-label="메뉴">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <div class="level">
+      <div><small>레벨</small><b id="lvl">1</b><em id="size">8×8</em></div>
+      <div class="score"><small>점수</small><b id="score">0</b></div>
+    </div>
+    <button type="button" class="round" id="soundBtn" aria-label="소리 끄기">
+      <svg viewBox="0 0 24 24" id="soundIco"></svg>
+    </button>
+  </header>
+
+  <main class="panel">
+    <div class="hud" aria-label="남은 꼬리">
+      <img class="face" id="hudFace" src="gumiho_assets/face-normal.png" alt="">
+      <div class="tails" id="tails"></div>
+      <span class="count" id="tailCount">9/9</span>
+    </div>
+
+    <div class="rules">
+      <div class="rule"><i>↔</i><span>줄마다<br>구미호 1마리</span></div>
+      <div class="rule"><i>■</i><span>색깔마다<br>구미호 1마리</span></div>
+      <div class="rule"><i>✕</i><span>서로 붙으면<br>안 돼요</span></div>
+    </div>
+
+    <div class="board-wrap">
+      <div class="board" id="board" role="grid" aria-label="퍼즐 판"></div>
+      <div class="praise" id="praise" hidden>
+        <img id="praiseFace" src="gumiho_assets/face-happy.png" alt=""><b id="praiseText">좋아!</b>
+      </div>
+    </div>
+    <p class="help">한 번 누르면 ✕, 한 번 더 누르면 구미호!<br>쓱 밀면 ✕를 여러 칸에 그려요.</p>
+  </main>
+
+  <nav class="tools" aria-label="도구">
+    <button type="button" class="tool" id="undoBtn">
+      <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>되돌리기
+    </button>
+    <button type="button" class="tool" id="clearBtn">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/></svg>✕ 지우기
+    </button>
+    <button type="button" class="tool" id="hintBtn">
+      <svg viewBox="0 0 24 24"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2Z"/></svg>힌트<span class="free">무제한</span>
+    </button>
+    <button type="button" class="tool on" id="autoBtn" aria-pressed="true">
+      <svg viewBox="0 0 24 24"><path d="M5 5l6 6M11 5l-6 6"/><path d="M13 13l6 6M19 13l-6 6"/><path d="M15 4.5l4.5 0 0 4.5"/></svg>자동 ✕
+    </button>
+  </nav>
+</div>
+
+<div class="overlay" id="winOv" hidden>
+  <div class="win">
+    <h2 id="winTitle">완벽해!</h2>
+    <div class="stage" id="winFox"></div>
+    <p id="winSub">꼬리 아홉 개를 모두 지켰어!</p>
+    <p class="bonus" id="winBonus">꼬리 보너스 +900</p>
+    <div class="stats">
+      <div><span>남은 꼬리</span><b id="sTails">9</b></div>
+      <div><span>시간</span><b id="sTime">0:00</b></div>
+      <div><span>최고 콤보</span><b id="sCombo">0</b></div>
+      <div><span>이번 판 점수</span><b id="sScore">0</b></div>
+    </div>
+    <button type="button" class="next" id="nextBtn">레벨 2</button>
+  </div>
+</div>
+
+<div class="overlay" id="genOv" hidden>
+  <div class="loading"><img src="gumiho_assets/face-happy.png" alt="">새 퍼즐을 만드는 중…</div>
+</div>
+
+<div class="overlay" id="menuOv" hidden>
+  <div class="menu">
+    <h3>메뉴</h3>
+    <button type="button" class="item" id="retryBtn"><span>이 레벨 처음부터</span><b>↺</b></button>
+    <button type="button" class="item" id="skipBtn"><span>다른 퍼즐로 바꾸기</span><b>⇄</b></button>
+    <button type="button" class="item" id="resetBtn"><span>레벨 1부터 다시</span><b>①</b></button>
+    <p>레벨 1~30은 8×8, 31~70은 9×9, 71부터는 10×10 판이에요. 맞히면 100점, 연속으로 맞힐수록 최대 300점까지 올라가요. 틀리면 50점이 깎이고 꼬리가 하나 사라져요. 힌트로 본 칸은 50점이에요. 판을 끝내면 남은 꼬리 하나마다 100점, 꼬리 9개를 다 지키면 500점을 더 받아요.</p>
+    <button type="button" class="item close" id="closeMenu">닫기</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const STORE = "gumiho-puzzle-v1";
+  // nine colours chosen by the user; the tenth (apricot) fills the tenth region of a 10×10 board
+  const COLORS = ["#C9BDE2","#E2C7D5","#C3D3E7","#C8D8BD","#F0E5A5","#D9CDB5","#D8B2A9","#B8D3CA","#BCE0EA","#F5D3B8"];
+  const PRAISE = ["좋아!","잘했어!","훌륭해!","계속해!"];
+
+  // ---------- character images (gumiho_assets/) ----------
+  const IMG = n => "gumiho_assets/" + n + ".png";
+  const FACE = {normal:IMG("face-normal"), happy:IMG("face-happy"), excited:IMG("face-excited"), surprised:IMG("face-surprised")};
+  const X_ICON = `<svg class="x" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4L16 16M16 4L4 16"/></svg>`;
+  const FOX_PIECE = `<img class="fox" src="${FACE.normal}" alt="" draggable="false">`;
+  // preload so faces swap without a flicker
+  Object.values(FACE).forEach(src => { const i = new Image(); i.src = src; });
+
+  // Result stage: a finished picture for each number of tails left (0-9)
+  const RESULT_IMG = t => "gumiho_assets/result/result-" + Math.max(0, Math.min(9, t)) + ".webp";
+  function stageHTML(tails){ return `<img src="${RESULT_IMG(tails)}" alt="꼬리 ${tails}개 남은 구미호">`; }
+  // decoded result pictures, kept ready so the win screen does not stutter
+  const resultReady = {};
+  function warmResult(t){
+    t = Math.max(0, Math.min(9, t));
+    if (!resultReady[t]){
+      const im = new Image();
+      im.decoding = "async"; im.alt = `꼬리 ${t}개 남은 구미호`; im.src = RESULT_IMG(t);
+      resultReady[t] = (im.decode ? im.decode() : Promise.resolve()).then(() => im, () => im);
+    }
+    return resultReady[t];
+  }
+  // warm all ten quietly a moment after the game opens (about 450 KB in total)
+  setTimeout(() => { for (let t = 9; t >= 0; t--) warmResult(t); }, 1500);
+
+  // ---------- puzzle engine (one per row, column, region; no touching) ----------
+  function shuffle(a){ for (let i = a.length-1; i > 0; i--){ const j = Math.floor(Math.random()*(i+1)); [a[i],a[j]] = [a[j],a[i]]; } return a; }
+  // levels 1-30: 8×8, 31-70: 9×9, 71 and up: 10×10
+  function sizeFor(level){ return level <= 30 ? 8 : level <= 70 ? 9 : 10; }
+  function randomPerm(n){
+    const p = [];
+    const used = new Array(n).fill(false);
+    function rec(r){
+      if (r === n) return true;
+      for (const c of shuffle([...Array(n).keys()])){
+        if (used[c] || (r > 0 && Math.abs(p[r-1] - c) < 2)) continue;
+        used[c] = true; p[r] = c;
+        if (rec(r+1)) return true;
+        used[c] = false;
+      }
+      return false;
+    }
+    rec(0);
+    return p;
+  }
+  function solve(reg, n, limit){
+    const sols = [], p = [];
+    let colMask = 0, regMask = 0;
+    function rec(r){
+      if (r === n){ sols.push(p.slice()); return sols.length >= limit; }
+      for (let c = 0; c < n; c++){
+        const g = reg[r*n+c];
+        if ((colMask >> c) & 1 || (regMask >> g) & 1) continue;
+        if (r > 0 && Math.abs(p[r-1] - c) < 2) continue;
+        colMask |= 1<<c; regMask |= 1<<g; p[r] = c;
+        if (rec(r+1)) return true;
+        colMask &= ~(1<<c); regMask &= ~(1<<g);
+      }
+      return false;
+    }
+    rec(0);
+    return sols;
+  }
+  function nbrs4(i, n){ const r = Math.floor(i/n), c = i%n, o = []; if (r) o.push(i-n); if (r < n-1) o.push(i+n); if (c) o.push(i-1); if (c < n-1) o.push(i+1); return o; }
+  function connectedWithout(reg, n, g, skip){
+    const cells = []; for (let i = 0; i < n*n; i++) if (reg[i] === g && i !== skip) cells.push(i);
+    if (!cells.length) return false;
+    const seen = new Set([cells[0]]), st = [cells[0]];
+    while (st.length){ const i = st.pop(); for (const j of nbrs4(i,n)) if (j !== skip && reg[j] === g && !seen.has(j)){ seen.add(j); st.push(j); } }
+    return seen.size === cells.length;
+  }
+  function generate(n){
+    for (;;){
+      const sol = randomPerm(n);
+      const reg = new Array(n*n).fill(-1);
+      for (let r = 0; r < n; r++) reg[r*n + sol[r]] = r;
+      let left = n*n - n;
+      while (left > 0){
+        const g = Math.floor(Math.random()*n);
+        const front = [];
+        for (let i = 0; i < n*n; i++) if (reg[i] === g) for (const j of nbrs4(i,n)) if (reg[j] === -1) front.push(j);
+        if (!front.length) continue;
+        reg[front[Math.floor(Math.random()*front.length)]] = g; left--;
+      }
+      const target = sol.map((c,r) => r*n + c);
+      const tset = new Set(target);
+      let ok = false;
+      for (let it = 0; it < 300; it++){
+        const sols = solve(reg, n, 2);
+        if (sols.length === 1){ ok = true; break; }
+        const alt = sols.find(s => s.some((c,r) => c !== sol[r]));
+        const cand = shuffle(alt.map((c,r) => r*n + c).filter(i => !tset.has(i)));
+        let moved = false;
+        for (const i of cand){
+          for (const j of shuffle(nbrs4(i,n))){
+            if (reg[j] === reg[i]) continue;
+            if (!connectedWithout(reg, n, reg[i], i)) continue;
+            reg[i] = reg[j]; moved = true; break;
+          }
+          if (moved) break;
+        }
+        if (!moved) break;
+      }
+      if (ok){
+        const colorOrder = shuffle([...Array(10).keys()]).slice(0, n);
+        return {n, regions:reg, solution:sol, colors:colorOrder};
+      }
+    }
+  }
+
+  // ---------- state ----------
+  let S = null;
+  let undoStack = [];
+  let lastTick = 0;
+  let wonShown = false;
+
+  function newGame(level, fresh){
+    $("genOv").hidden = false;
+    setTimeout(() => {
+      const n = sizeFor(level);
+      const p = generate(n);
+      const prev = S;
+      // total score carries over; an unfinished puzzle's points are dropped when it is swapped out
+      const carried = fresh || !prev ? 0 : prev.done ? (prev.score || 0) : Math.max(0, (prev.score || 0) - (prev.levelScore || 0));
+      S = {
+        level, n, regions:p.regions, solution:p.solution, colors:p.colors,
+        marks:new Array(n*n).fill(0), tails:9, combo:0, bestCombo:0, hints:0, elapsed:0, done:false,
+        score:carried, levelScore:0, bonus:0, hinted:[],
+        sound: prev ? prev.sound : true, autoX: prev ? prev.autoX : true
+      };
+      shownScore = S.score;
+      undoStack = []; wonShown = false;
+      buildBoard(); render(); save();
+      $("genOv").hidden = true;
+      lastTick = performance.now();
+    }, 60);
+  }
+  function retry(){
+    S.marks = new Array(S.n*S.n).fill(0);
+    // replaying a level takes back the points earned on it
+    S.score = Math.max(0, (S.score || 0) - (S.levelScore || 0));
+    Object.assign(S, {tails:9, combo:0, bestCombo:0, hints:0, elapsed:0, done:false, levelScore:0, bonus:0, hinted:[]});
+    shownScore = S.score;
+    undoStack = []; wonShown = false;
+    buildBoard(); render(); save();
+  }
+  function save(){ try { localStorage.setItem(STORE, JSON.stringify(S)); } catch(e){} }
+  function valid(s){ return s && s.n >= 8 && s.n <= 10 && Array.isArray(s.regions) && s.regions.length === s.n*s.n && Array.isArray(s.marks) && s.marks.length === s.n*s.n && Array.isArray(s.solution); }
+  function load(){ try { const s = JSON.parse(localStorage.getItem(STORE) || "null"); return valid(s) ? s : null; } catch(e){ return null; } }
+
+  // ---------- sound effects (gumiho_assets/sfx/*.mp3, synth tones as fallback) ----------
+  let actx = null;
+  const SFX_FILES = ["mark","correct","combo","bigcombo","wrong","tail","hint","win","crown","win-9","win-7","win-4","win-1","win-0"];
+  const buffers = {};
+  function ctx(){ try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); } catch(e){} return actx; }
+  function loadSfx(){
+    const ac = ctx(); if (!ac) return;
+    for (const name of SFX_FILES){
+      if (buffers[name]) continue;
+      buffers[name] = "loading";
+      fetch("gumiho_assets/sfx/" + name + ".mp3").then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+        .then(ab => new Promise((res, rej) => ac.decodeAudioData(ab, res, rej)))
+        .then(buf => { buffers[name] = buf; })
+        .catch(() => { buffers[name] = null; });
+    }
+  }
+  // browsers only allow audio after the first touch, so start loading then
+  ["pointerdown","keydown"].forEach(ev => window.addEventListener(ev, loadSfx, {once:true, capture:true}));
+  function tone(freqs, dur, type){
+    const ac = ctx(); if (!ac) return;
+    try {
+      const t0 = ac.currentTime;
+      freqs.forEach((f, k) => {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = type || "sine"; o.frequency.value = f;
+        const st = t0 + k*dur*0.6;
+        g.gain.setValueAtTime(0, st); g.gain.linearRampToValueAtTime(.18, st+.01); g.gain.exponentialRampToValueAtTime(.001, st+dur);
+        o.connect(g); g.connect(ac.destination); o.start(st); o.stop(st+dur+.02);
+      });
+    } catch(e){}
+  }
+  const FALLBACK = {
+    mark: () => tone([880], .06, "triangle"), correct: () => tone([1047], .25), combo: () => tone([784, 1047], .2),
+    bigcombo: () => tone([784, 1047, 1319, 1568], .2), wrong: () => tone([330, 247], .2, "triangle"), tail: () => tone([600, 400], .2),
+    hint: () => tone([1319, 1568, 2093], .15), win: () => tone([523, 659, 784, 1047, 1319], .3), crown: () => tone([1568, 2093], .25)
+  };
+  const VOL = {mark:.5, correct:.8, combo:.8, bigcombo:.8, wrong:.7, tail:.6, hint:.7, win:.9, crown:.8, "win-9":.9, "win-7":.9, "win-4":.9, "win-1":.9, "win-0":.9};
+  // result sound by tails left: 9 / 7-8 / 4-6 / 1-3 / 0; falls back to the old win.mp3 if a file is missing
+  function winSound(t){
+    const name = t === 9 ? "win-9" : t >= 7 ? "win-7" : t >= 4 ? "win-4" : t >= 1 ? "win-1" : "win-0";
+    const b = buffers[name];
+    return b && b !== "loading" ? name : "win";
+  }
+  function play(name, delay){
+    if (!S || !S.sound) return;
+    if (delay){ setTimeout(() => play(name), delay); return; }
+    const ac = ctx(), buf = buffers[name];
+    if (ac && buf && buf !== "loading"){
+      try {
+        const src = ac.createBufferSource(), g = ac.createGain();
+        src.buffer = buf; g.gain.value = VOL[name] || .8;
+        src.connect(g); g.connect(ac.destination); src.start();
+        return;
+      } catch(e){}
+    }
+    FALLBACK[name] && FALLBACK[name]();
+  }
+
+  // ---------- DOM ----------
+  const board = $("board");
+  let cellEls = [];
+  function buildBoard(){
+    const n = S.n;
+    board.style.gridTemplateColumns = `repeat(${n},1fr)`;
+    board.style.gridTemplateRows = `repeat(${n},1fr)`;
+    board.innerHTML = "";
+    cellEls = [];
+    for (let i = 0; i < n*n; i++){
+      const r = Math.floor(i/n), c = i%n, g = S.regions[i];
+      const el = document.createElement("div");
+      el.className = "cell"; el.dataset.i = i; el.setAttribute("role","gridcell");
+      el.style.background = COLORS[S.colors[g]];
+      // every cell is its own tile; the white board shows through the even gaps between them
+      if (i === 0) el.style.borderTopLeftRadius = "10px";
+      if (i === n-1) el.style.borderTopRightRadius = "10px";
+      if (i === n*(n-1)) el.style.borderBottomLeftRadius = "10px";
+      if (i === n*n-1) el.style.borderBottomRightRadius = "10px";
+      board.appendChild(el);
+      cellEls.push(el);
+      renderCell(i);
+    }
+  }
+  function renderCell(i){
+    const m = S.marks[i], el = cellEls[i];
+    const want = m === 2 ? "f" : m === 1 ? "x" : "";
+    if (el.dataset.m === want) return;
+    el.dataset.m = want;
+    el.innerHTML = m === 2 ? FOX_PIECE : m === 1 ? X_ICON : "";
+    const r = Math.floor(i/S.n)+1, c = i%S.n+1;
+    el.setAttribute("aria-label", `${r}행 ${c}열 ${m === 2 ? "구미호" : m === 1 ? "엑스" : "빈 칸"}`);
+  }
+  function renderTails(dropIndex){
+    const box = $("tails");
+    if (box.children.length !== 9){ box.innerHTML = `<img src="${IMG("tail")}" alt="" draggable="false">`.repeat(9); }
+    [...box.children].forEach((im, k) => {
+      im.classList.toggle("lost", k >= S.tails && k !== dropIndex);
+      if (k !== dropIndex && k < S.tails) im.classList.remove("drop");
+      if (k === dropIndex){ im.classList.remove("drop"); void im.offsetWidth; im.classList.add("drop"); }
+    });
+    $("tailCount").textContent = `${S.tails}/9`;
+  }
+  // score counter rolls up/down to the new value
+  let shownScore = 0, scoreRaf = 0;
+  function renderScore(bump){
+    const el = $("score"), target = S.score || 0;
+    cancelAnimationFrame(scoreRaf);
+    const from = shownScore, t0 = performance.now(), dur = Math.min(600, 120 + Math.abs(target - from));
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur);
+      shownScore = Math.round(from + (target - from) * (1 - Math.pow(1 - k, 3)));
+      el.textContent = shownScore.toLocaleString("ko-KR");
+      if (k < 1) scoreRaf = requestAnimationFrame(step);
+    };
+    if (from === target){ el.textContent = target.toLocaleString("ko-KR"); }
+    else scoreRaf = requestAnimationFrame(step);
+    if (bump){ el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); }
+  }
+  function addScore(delta, i){
+    if (delta < 0) delta = -Math.min(-delta, S.score || 0);
+    S.score = (S.score || 0) + delta;
+    S.levelScore = (S.levelScore || 0) + delta;
+    renderScore(true);
+    if (i >= 0 && delta !== 0) floatText(i, (delta > 0 ? "+" : "−") + Math.abs(delta), delta < 0);
+  }
+  function floatText(i, text, minus){
+    const wrap = board.parentElement, wr = wrap.getBoundingClientRect(), cr = cellEls[i].getBoundingClientRect();
+    const f = document.createElement("div");
+    f.className = "float" + (minus ? " minus" : "");
+    f.textContent = text;
+    f.style.left = (cr.left - wr.left + cr.width/2) + "px";
+    f.style.top = (cr.top - wr.top) + "px";
+    wrap.appendChild(f);
+    setTimeout(() => f.remove(), 1050);
+  }
+  function render(){
+    $("lvl").textContent = S.level;
+    $("size").textContent = `${S.n}×${S.n}`;
+    renderScore(false);
+    if (!faceTimer) $("hudFace").src = FACE.normal;
+    renderTails();
+    $("undoBtn").disabled = !undoStack.length || S.done;
+    $("autoBtn").classList.toggle("on", S.autoX);
+    $("autoBtn").setAttribute("aria-pressed", String(S.autoX));
+    $("soundIco").innerHTML = S.sound
+      ? '<path d="M4 9v6h4l5 4V5L8 9Z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a8 8 0 0 1 0 11"/>'
+      : '<path d="M4 9v6h4l5 4V5L8 9Z"/><path d="M17 9l5 6M22 9l-5 6"/>';
+    $("soundBtn").setAttribute("aria-label", S.sound ? "소리 끄기" : "소리 켜기");
+  }
+
+  // ---------- game actions ----------
+  function setMark(i, v, batch){
+    if (S.marks[i] === 2 || S.marks[i] === v) return;
+    if (batch) batch.push([i, S.marks[i]]);
+    S.marks[i] = v; renderCell(i);
+  }
+  function autoCross(i){
+    const n = S.n, r = Math.floor(i/n), c = i%n, g = S.regions[i];
+    for (let j = 0; j < n*n; j++){
+      if (j === i) continue;
+      const rj = Math.floor(j/n), cj = j%n;
+      if (rj === r || cj === c || S.regions[j] === g || (Math.abs(rj-r) <= 1 && Math.abs(cj-c) <= 1)) setMark(j, 1);
+    }
+  }
+  let praiseTimer = 0, faceTimer = 0;
+  function flashFace(src){
+    const f = $("hudFace");
+    f.src = src; f.classList.remove("bump"); void f.offsetWidth; f.classList.add("bump");
+    clearTimeout(faceTimer);
+    faceTimer = setTimeout(() => { faceTimer = 0; f.src = FACE.normal; }, 1400);
+  }
+  function popup(word, face, oops){
+    const p = $("praise");
+    $("praiseFace").src = face;
+    $("praiseText").textContent = word;
+    p.classList.toggle("oops", !!oops);
+    p.hidden = false; p.classList.remove("show"); void p.offsetWidth; p.classList.add("show");
+    clearTimeout(praiseTimer); praiseTimer = setTimeout(() => { p.hidden = true; }, 1300);
+    flashFace(face);
+  }
+  // first correct answer in a row -> happy face, a streak -> excited face
+  function praise(word, combo){ popup(word, combo <= 1 ? FACE.happy : FACE.excited, false); }
+  function placeFox(i, viaHint){
+    const n = S.n, r = Math.floor(i/n), c = i%n;
+    if (S.solution[r] === c){
+      S.marks[i] = 2; renderCell(i);
+      if (S.autoX) autoCross(i);
+      undoStack = [];
+      const wasHinted = (S.hinted || []).includes(i);
+      if (!wasHinted){ S.combo++; S.bestCombo = Math.max(S.bestCombo, S.combo); }
+      // 100 for a find, +50 per step of the streak up to 300; a cell the hint showed is worth 50
+      addScore(wasHinted ? 50 : 100 + 50 * Math.min(Math.max(S.combo, 1) - 1, 4), i);
+      cheer(i, S.combo >= 2 && !wasHinted ? FACE.excited : FACE.happy);
+      const placed = S.marks.filter(m => m === 2).length;
+      if (placed === n){ finish(); }
+      else { play(S.combo >= 4 ? "bigcombo" : S.combo >= 2 ? "combo" : "correct"); praise(PRAISE[Math.min(Math.max(S.combo, 1)-1, 3)], wasHinted ? 1 : S.combo); }
+    } else {
+      addScore(-50, i);
+      const lostIndex = S.tails - 1;
+      S.tails = Math.max(0, S.tails - 1);
+      S.combo = 0;
+      setMark(i, 1);
+      const el = cellEls[i];
+      el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake");
+      setTimeout(() => el.classList.remove("shake"), 650);
+      // the whole board shudders too
+      board.classList.remove("quake"); void board.offsetWidth; board.classList.add("quake");
+      setTimeout(() => board.classList.remove("quake"), 520);
+      play("wrong");
+      if (lostIndex >= 0) play("tail", 260);
+      try { navigator.vibrate && navigator.vibrate(120); } catch(e){}
+      if (lostIndex >= 0) renderTails(lostIndex);
+      warmResult(S.tails);
+      popup("앗!", FACE.surprised, true);
+    }
+    save(); render();
+  }
+  // the placed face flips to happy/excited and wiggles, then settles back to normal
+  function cheer(i, face){
+    const im = cellEls[i].querySelector("img.fox");
+    if (!im) return;
+    im.src = face; im.classList.remove("cheer"); void im.offsetWidth; im.classList.add("cheer");
+    setTimeout(() => { if (im.isConnected){ im.src = FACE.normal; im.classList.remove("cheer"); } }, 1000);
+  }
+  function tap(i){
+    if (S.done) return;
+    const m = S.marks[i];
+    if (m === 0){ const b = []; setMark(i, 1, b); undoStack.push(b); play("mark"); save(); render(); }
+    else if (m === 1) placeFox(i, false);
+  }
+  function undo(){
+    if (S.done || !undoStack.length) return;
+    const b = undoStack.pop();
+    for (let k = b.length-1; k >= 0; k--){ const [i, v] = b[k]; if (S.marks[i] !== 2){ S.marks[i] = v; renderCell(i); } }
+    save(); render();
+  }
+  function clearX(){
+    if (S.done) return;
+    const b = [];
+    for (let i = 0; i < S.marks.length; i++) if (S.marks[i] === 1) setMark(i, 0, b);
+    if (b.length) undoStack.push(b);
+    save(); render();
+  }
+  function hint(){
+    if (S.done) return;
+    const n = S.n;
+    const rows = [];
+    for (let r = 0; r < n; r++) if (S.marks[r*n + S.solution[r]] !== 2) rows.push(r);
+    if (!rows.length) return;
+    // prefer a row the hint has not shown yet
+    S.hinted = S.hinted || [];
+    const fresh = rows.filter(r => !S.hinted.includes(r*n + S.solution[r]));
+    const pool = fresh.length ? fresh : rows;
+    const r = pool[Math.floor(Math.random()*pool.length)];
+    const i = r*n + S.solution[r];
+    S.hints++;
+    if (!S.hinted.includes(i)) S.hinted.push(i);
+    const el = cellEls[i];
+    el.querySelectorAll(".peek").forEach(p => p.remove());
+    const peek = document.createElement("img");
+    peek.className = "peek"; peek.src = FACE.happy; peek.alt = ""; peek.draggable = false;
+    el.appendChild(peek);
+    setTimeout(() => peek.remove(), 1750);
+    el.classList.remove("hintglow"); void el.offsetWidth; el.classList.add("hintglow");
+    setTimeout(() => el.classList.remove("hintglow"), 1700);
+    flashFace(FACE.happy);
+    play("hint");
+    save();
+  }
+
+  // [title, subtitle, crown?]
+  const RESULT = t => t === 9 ? ["완벽해!", "꼬리 아홉 개를 모두 지켰어!", true]
+    : t >= 7 ? ["훌륭해!", `꼬리가 ${t}개나 남았어!`, false]
+    : t >= 4 ? ["잘했어!", `꼬리 ${t}개로 끝까지 풀었어!`, false]
+    : t >= 1 ? ["해냈어!", `꼬리 ${t}개로 끝까지 버텼어!`, false]
+    : ["그래도 해냈어!", "꼬리는 다 썼지만 포기하지 않았어!", false];
+  function fmt(s){ s = Math.floor(s); const m = Math.floor(s/60); return `${m}:${String(s%60).padStart(2,"0")}`; }
+  function finish(){
+    S.done = true;
+    warmResult(S.tails);
+    // clear bonus: 100 per tail left, +500 for keeping all nine
+    S.bonus = S.tails * 100 + (S.tails === 9 ? 500 : 0);
+    if (S.bonus) addScore(S.bonus, -1);
+    save();
+    setTimeout(showWin, 650);
+  }
+  async function showWin(){
+    if (!S.done || wonShown) return;
+    wonShown = true;
+    const pic = await Promise.race([warmResult(S.tails), new Promise(r => setTimeout(() => r(null), 800))]);
+    const [title, sub, crown] = RESULT(S.tails);
+    $("winTitle").textContent = title;
+    $("winSub").textContent = sub;
+    if (pic){ pic.remove(); $("winFox").replaceChildren(pic); } else $("winFox").innerHTML = stageHTML(S.tails);
+    $("sTails").textContent = S.tails;
+    $("sTime").textContent = fmt(S.elapsed);
+    $("sCombo").textContent = S.bestCombo;
+    $("sScore").textContent = (S.levelScore || 0).toLocaleString("ko-KR");
+    $("winBonus").textContent = S.bonus ? `꼬리 보너스 +${S.bonus.toLocaleString("ko-KR")}${S.tails === 9 ? " (퍼펙트 +500 포함)" : ""}` : "꼬리 보너스는 없지만 끝까지 해냈어!";
+    $("nextBtn").textContent = `레벨 ${S.level + 1}`;
+    $("winOv").hidden = false;
+    play(winSound(S.tails));
+    if (crown) play("crown", 700);
+  }
+
+  // ---------- input: tap, or drag to paint ✕ ----------
+  let drag = null;
+  function cellAt(x, y){ const el = document.elementFromPoint(x, y); const c = el && el.closest && el.closest(".cell"); return c && board.contains(c) ? +c.dataset.i : -1; }
+  board.addEventListener("pointerdown", e => {
+    if (!S || S.done) return;
+    const i = cellAt(e.clientX, e.clientY);
+    if (i < 0) return;
+    e.preventDefault();
+    drag = {start:i, last:i, moved:false, paint:null, batch:[]};
+    try { board.setPointerCapture(e.pointerId); } catch(err){}
+  });
+  board.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const i = cellAt(e.clientX, e.clientY);
+    if (i < 0 || i === drag.last) return;
+    if (!drag.moved){
+      drag.moved = true;
+      const m0 = S.marks[drag.start];
+      drag.paint = m0 === 0 ? 1 : m0 === 1 ? 0 : 1;
+      setMark(drag.start, drag.paint, drag.batch);
+    }
+    setMark(i, drag.paint, drag.batch);
+    drag.last = i;
+  });
+  function endDrag(){
+    if (!drag) return;
+    const d = drag; drag = null;
+    if (!d.moved) tap(d.start);
+    else { if (d.batch.length){ undoStack.push(d.batch); play("mark"); } save(); render(); }
+  }
+  board.addEventListener("pointerup", endDrag);
+  board.addEventListener("pointercancel", endDrag);
+  board.addEventListener("contextmenu", e => e.preventDefault());
+
+  $("undoBtn").addEventListener("click", undo);
+  $("clearBtn").addEventListener("click", clearX);
+  $("hintBtn").addEventListener("click", hint);
+  $("autoBtn").addEventListener("click", () => { S.autoX = !S.autoX; save(); render(); });
+  $("soundBtn").addEventListener("click", () => { S.sound = !S.sound; save(); render(); if (S.sound){ loadSfx(); play("correct"); } });
+  $("nextBtn").addEventListener("click", () => { $("winOv").hidden = true; newGame(S.level + 1); });
+  $("menuBtn").addEventListener("click", () => { $("menuOv").hidden = false; resetArmed(false); });
+  $("closeMenu").addEventListener("click", () => { $("menuOv").hidden = true; });
+  $("menuOv").addEventListener("click", e => { if (e.target.id === "menuOv") $("menuOv").hidden = true; });
+  $("retryBtn").addEventListener("click", () => { $("menuOv").hidden = true; $("winOv").hidden = true; retry(); });
+  $("skipBtn").addEventListener("click", () => { $("menuOv").hidden = true; $("winOv").hidden = true; newGame(S.level); });
+  let armed = false;
+  function resetArmed(v){
+    armed = v;
+    const b = $("resetBtn");
+    b.classList.toggle("confirm", v);
+    b.querySelector("span").textContent = v ? "정말 레벨 1로? 한 번 더 누르세요" : "레벨 1부터 다시";
+  }
+  $("resetBtn").addEventListener("click", () => {
+    if (!armed){ resetArmed(true); return; }
+    resetArmed(false); $("menuOv").hidden = true; $("winOv").hidden = true; newGame(1, true);
+  });
+
+  // ---------- timer ----------
+  function tick(){
+    const now = performance.now();
+    if (S && !S.done && !document.hidden && $("menuOv").hidden && lastTick){
+      S.elapsed += Math.min(now - lastTick, 1000) / 1000;
+    }
+    lastTick = now;
+  }
+  document.addEventListener("visibilitychange", () => { lastTick = performance.now(); if (document.hidden && S) save(); });
+  setInterval(() => { tick(); }, 500);
+  setInterval(() => { if (S && !S.done) save(); }, 5000);
+
+  // ---------- boot ----------
+  function boot(data){
+    const restored = data && valid(data.state) ? data.state : load();
+    if (restored){
+      S = restored;
+      if (typeof S.score !== "number") S.score = 0;
+      if (typeof S.levelScore !== "number") S.levelScore = 0;
+      if (!Array.isArray(S.hinted)) S.hinted = [];
+      shownScore = S.score;
+      buildBoard(); render();
+      if (S.done){ setTimeout(showWin, 200); }
+    } else newGame(1);
+    lastTick = performance.now();
+  }
+  const hot = window.claude && window.claude.hot;
+  try { if (hot && typeof hot.snapshot === "function") hot.snapshot(() => ({state:S})); } catch(e){}
+  if (hot && typeof hot.ready === "function") hot.ready(boot);
+  else boot((hot && hot.data) || {});
+
+  // debug hook for testing previews of the result screen
+  window.__gumiho = { stageHTML, generate, solve, get S(){ return S; } };
+})();
+</script>
+<script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  }
+</script>
+</body>
+</html>
